@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Carro de Controle Remoto 2D</title>
+    <!-- Incluindo Tailwind CSS para estilização rápida e responsiva -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Configuração de fonte e corpo */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f7f9fc;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+        }
+
+        /* Estilização do Canvas do jogo */
+        #gameCanvas {
+            border: 4px solid #1f2937; /* Borda escura */
+            background-color: #e5e7eb; /* Cor da pista/fundo */
+            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.2);
+            border-radius: 12px;
+            touch-action: none; /* Previne o zoom padrão em dispositivos móveis */
+        }
+
+        /* Estilização para o contêiner principal */
+        .game-container {
+            width: 100%;
+            max-width: 800px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        /* Estilo do painel de controle para mobile */
+        .mobile-controls {
+            display: grid;
+            grid-template-areas:
+                ". up ."
+                "left down right";
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 10px;
+            width: 100%;
+            max-width: 300px;
+            margin-top: 20px;
+        }
+        .mobile-controls button {
+            padding: 15px 0;
+            font-size: 1.25rem;
+            font-weight: bold;
+            background-color: #4f46e5;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            transition: background-color 0.1s ease, transform 0.1s ease;
+            box-shadow: 0 4px #3730a3;
+        }
+        .mobile-controls button:active {
+            background-color: #3730a3;
+            transform: translateY(2px);
+            box-shadow: 0 2px #3730a3;
+        }
+
+        /* Mapeamento de grid para botões */
+        #mobile-up { grid-area: up; }
+        #mobile-left { grid-area: left; }
+        #mobile-down { grid-area: down; }
+        #mobile-right { grid-area: right; }
+
+        /* Esconder controles de mobile em telas grandes */
+        @media (min-width: 640px) {
+            .mobile-controls {
+                display: none;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div class="game-container">
+    <h1 class="text-2xl font-bold mb-4 text-gray-800">Carro de Controle Remoto (2D)</h1>
+
+    <!-- Canvas onde o carro será desenhado (Tamanho ajustado para 500x300) -->
+    <canvas id="gameCanvas" width="500" height="300"></canvas>
+
+    <div class="mt-4 p-4 bg-white shadow-lg rounded-lg w-full max-w-lg text-center">
+        <p class="text-lg font-semibold text-gray-700 mb-2">Controles</p>
+        <p class="text-sm text-gray-600">
+            <span class="font-mono bg-gray-200 p-1 rounded">Seta CIMA</span>: Acelerar |
+            <span class="font-mono bg-gray-200 p-1 rounded">Seta BAIXO</span>: Frear/Ré |
+            <span class="font-mono bg-gray-200 p-1 rounded">Seta ESQ/DIR</span>: Direção
+        </p>
+    </div>
+
+    <!-- Controles para dispositivos móveis (exibidos apenas em telas pequenas) -->
+    <div class="mobile-controls">
+        <button id="mobile-up">▲</button>
+        <button id="mobile-left">◀</button>
+        <button id="mobile-down">▼</button>
+        <button id="mobile-right">▶</button>
+    </div>
+</div>
+
+<script>
+    // Configurações do jogo
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const keys = {}; // Estado das teclas pressionadas
+
+    // Configurações Físicas do Carro
+    const car = {
+        x: canvas.width / 2, // Posição inicial X (Automaticamente centralizado para o novo tamanho)
+        y: canvas.height / 2, // Posição inicial Y (Automaticamente centralizado para o novo tamanho)
+        width: 30,
+        height: 50,
+        angle: 0, // Ângulo em radianos
+        speed: 0, // Velocidade atual
+        maxSpeed: 4,
+        acceleration: 0.1,
+        turnSpeed: 0.05,
+        friction: 0.985 // Fricção para desaceleração natural
+    };
+
+    /**
+     * Função principal para desenhar o carro no canvas com um formato mais estilizado.
+     */
+    function drawCar() {
+        ctx.save(); // Salva o estado do canvas antes da rotação
+
+        // Move o ponto de origem para o centro do carro
+        ctx.translate(car.x, car.y);
+        // Rotaciona o canvas pelo ângulo do carro
+        ctx.rotate(car.angle);
+
+        const w = car.width;
+        const h = car.height;
+        const r = 5; // Raio para cantos arredondados
+
+        // 1. Desenha o Corpo do Carro (com cantos arredondados)
+        ctx.fillStyle = '#2563eb'; // Azul Elétrico
+        ctx.beginPath();
+        // Desenha um retângulo arredondado
+        ctx.moveTo(-w / 2 + r, -h / 2);
+        ctx.lineTo(w / 2 - r, -h / 2);
+        ctx.quadraticCurveTo(w / 2, -h / 2, w / 2, -h / 2 + r);
+        ctx.lineTo(w / 2, h / 2 - r);
+        ctx.quadraticCurveTo(w / 2, h / 2, w / 2 - r, h / 2);
+        ctx.lineTo(-w / 2 + r, h / 2);
+        ctx.quadraticCurveTo(-w / 2, h / 2, -w / 2, h / 2 - r);
+        ctx.lineTo(-w / 2, -h / 2 + r);
+        ctx.quadraticCurveTo(-w / 2, -h / 2, -w / 2 + r, -h / 2);
+        ctx.closePath();
+        ctx.fill();
+
+        // 2. Desenha o Teto/Cockpit (vidro)
+        ctx.fillStyle = '#6b7280'; // Cinza escuro (vidro)
+        ctx.fillRect(-w / 2 + 5, -h / 2 + 10, w - 10, h - 30); // Forma retangular central
+
+        // 3. Desenha Faróis (na frente/topo do carro, que é a parte de baixo no canvas)
+        ctx.fillStyle = '#fcd34d'; // Amarelo (luz)
+        ctx.fillRect(-w / 2 + 5, h / 2 - 5, 5, 2); // Farol esquerdo
+        ctx.fillRect(w / 2 - 10, h / 2 - 5, 5, 2); // Farol direito
+
+        // 4. Desenha as Rodas
+        ctx.fillStyle = '#1f2937'; // Preto
+        const wheelW = 5;
+        const wheelH = 10;
+        const offset = 10;
+
+        // Rodas Dianteiras
+        ctx.fillRect(-w / 2 - wheelW / 2, -h / 2 - wheelH / 2 + offset, wheelW, wheelH);
+        ctx.fillRect(w / 2 - wheelW / 2, -h / 2 - wheelH / 2 + offset, wheelW, wheelH);
+
+        // Rodas Traseiras
+        ctx.fillRect(-w / 2 - wheelW / 2, h / 2 - wheelH / 2 - offset, wheelW, wheelH);
+        ctx.fillRect(w / 2 - wheelW / 2, h / 2 - wheelH / 2 - offset, wheelW, wheelH);
+
+        ctx.restore(); // Restaura o estado original do canvas
+    }
+
+    /**
+     * Atualiza a posição e o estado do carro.
+     */
+    function updateCar() {
+        // 1. Aplica o atrito (desaceleração natural)
+        car.speed *= car.friction;
+
+        // 2. Controle de Aceleração/Freio (CIMA / BAIXO)
+        if (keys['ArrowUp']) {
+            // Acelera na direção atual
+            car.speed = Math.min(car.speed + car.acceleration, car.maxSpeed);
+        }
+        if (keys['ArrowDown']) {
+            // Freia ou anda de ré (se a velocidade for positiva, freia mais rápido)
+            if (car.speed > 0) {
+                car.speed = Math.max(car.speed - car.acceleration * 1.5, 0); // Freio mais forte
+            } else {
+                car.speed = Math.max(car.speed - car.acceleration / 2, -car.maxSpeed / 2); // Ré mais lenta
+            }
+        }
+
+        // 3. Controle de Direção (ESQUERDA / DIREITA)
+        if (Math.abs(car.speed) > 0.1) { // Só permite virar se o carro estiver em movimento
+            if (keys['ArrowLeft']) {
+                car.angle -= car.turnSpeed * (car.speed > 0 ? 1 : -1); // Vira para frente ou para trás
+            }
+            if (keys['ArrowRight']) {
+                car.angle += car.turnSpeed * (car.speed > 0 ? 1 : -1);
+            }
+        }
+
+        // 4. Atualiza a Posição com Base na Velocidade e Ângulo
+        // A componente x é baseada no cosseno (eixo X)
+        // A componente y é baseada no seno (eixo Y - lembre-se que Y inverte no canvas)
+        car.x += car.speed * Math.sin(car.angle);
+        car.y += car.speed * -Math.cos(car.angle); // -cos pois 0 graus é para cima no canvas
+
+        // 5. Tratamento de Colisão com as Bordas
+        if (car.x < 0 || car.x > canvas.width) {
+            car.speed *= -0.8; // Inverte a velocidade (rebote)
+            car.x = Math.max(0, Math.min(car.x, canvas.width)); // Garante que o carro fique dentro
+        }
+        if (car.y < 0 || car.y > canvas.height) {
+            car.speed *= -0.8; // Inverte a velocidade (rebote)
+            car.y = Math.max(0, Math.min(car.y, canvas.height)); // Garante que o carro fique dentro
+        }
+    }
+
+    /**
+     * Loop principal do jogo.
+     */
+    function gameLoop() {
+        // 1. Limpa o Canvas
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        // Desenha um fundo mais agradável
+        ctx.fillStyle = '#e5e7eb';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // 2. Atualiza o estado do carro
+        updateCar();
+
+        // 3. Desenha o carro na nova posição
+        drawCar();
+
+        // 4. Solicita o próximo quadro de animação
+        requestAnimationFrame(gameLoop);
+    }
+
+    // -----------------------------------------------------
+    // Event Listeners (Teclado e Toque)
+    // -----------------------------------------------------
+
+    // 1. Teclado
+    document.addEventListener('keydown', (e) => {
+        keys[e.key] = true;
+    });
+
+    document.addEventListener('keyup', (e) => {
+        keys[e.key] = false;
+    });
+
+    // 2. Controles de Toque (Mobile)
+    const mobileControls = {
+        'mobile-up': 'ArrowUp',
+        'mobile-down': 'ArrowDown',
+        'mobile-left': 'ArrowLeft',
+        'mobile-right': 'ArrowRight'
+    };
+
+    // Função para iniciar o movimento ao tocar
+    function startMove(event) {
+        // Previne o comportamento padrão (como rolagem)
+        event.preventDefault();
+        const key = mobileControls[this.id];
+        if (key) {
+            keys[key] = true;
+        }
+    }
+
+    // Função para parar o movimento ao soltar
+    function stopMove(event) {
+        event.preventDefault();
+        const key = mobileControls[this.id];
+        if (key) {
+            keys[key] = false;
+        }
+    }
+
+    // Adiciona listeners para os botões de controle
+    Object.keys(mobileControls).forEach(id => {
+        const button = document.getElementById(id);
+        if (button) {
+            // Eventos para clique/mouse
+            button.addEventListener('mousedown', startMove);
+            button.addEventListener('mouseup', stopMove);
+            button.addEventListener('mouseleave', stopMove); // Parar se o mouse sair do botão
+
+            // Eventos para toque (mobile)
+            button.addEventListener('touchstart', startMove, { passive: false });
+            button.addEventListener('touchend', stopMove, { passive: false });
+            button.addEventListener('touchcancel', stopMove, { passive: false });
+        }
+    });
+
+
+    // Inicia o loop do jogo quando a janela carregar
+    window.onload = function () {
+        gameLoop();
+    }
+</script>
+
+</body>
+</html>
